@@ -22,8 +22,8 @@ canvas{display:block;width:100%;height:100%;image-rendering:auto}
 #controls{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + clamp(62px,10vh,105px));left:clamp(18px,5vw,52px);right:clamp(18px,5vw,52px);display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
 #fire-btn{pointer-events:auto;width:clamp(82px,13vh,116px);height:clamp(82px,13vh,116px);border-radius:50%;border:3px solid #f2d44c;background:rgba(15,35,120,.9);color:white;font-size:15px;font-weight:bold;box-shadow:3px 4px 0 #07134d;touch-action:none}
 #fire-btn.active{background:#d54b25;transform:scale(.94)}
-#joystick-area{pointer-events:auto;width:clamp(116px,18vh,158px);height:clamp(116px,18vh,158px);border:3px solid rgba(255,255,255,.65);border-radius:50%;background:rgba(10,35,100,.65);position:relative;touch-action:none}
-#joystick-knob{position:absolute;width:clamp(48px,7vh,66px);height:clamp(48px,7vh,66px);top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%;background:#ead54b;border:3px solid white;box-shadow:2px 3px 0 #17265c;pointer-events:none}
+#joystick-area{pointer-events:auto;width:clamp(232px,36vh,316px);height:clamp(232px,36vh,316px);border:3px solid rgba(255,255,255,.65);border-radius:50%;background:rgba(10,35,100,.65);position:relative;touch-action:none}
+#joystick-knob{position:absolute;width:clamp(96px,14vh,132px);height:clamp(96px,14vh,132px);top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%;background:#ead54b;border:3px solid white;box-shadow:2px 3px 0 #17265c;pointer-events:none}
 #game-over,#start-screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,10,45,.9);color:white;z-index:20}
 #game-over{display:none}
 .panel{text-align:center;background:#09266f;border:4px solid #f3d85c;padding:25px;width:min(90%,370px);box-shadow:5px 5px #001044}
@@ -32,8 +32,8 @@ canvas{display:block;width:100%;height:100%;image-rendering:auto}
 .game-btn{border:2px solid white;padding:12px 23px;font-size:15px;font-weight:bold;background:#e3b52e;color:#10205c;border-radius:4px;margin:5px}
 @media(max-height:480px){
  #hud{height:42px}#controls{bottom:28px}
- #joystick-area{width:85px;height:85px}
- #joystick-knob{width:38px;height:38px}
+ #joystick-area{width:170px;height:170px}
+ #joystick-knob{width:76px;height:76px}
  #fire-btn{width:62px;height:62px}
  #oxygen-panel{bottom:7px;height:12px}
  #oxygen-label{bottom:22px}
@@ -93,6 +93,7 @@ let score=0,lives=3,oxygen=100,savedDivers=0;
 let active=false,gameEnded=false;
 let lastTime=0,elapsed=0;
 let enemyTimer=0,diverTimer=0,enemyDirection=-1,fireHeld=false,fireTimer=0;
+let goldenFishTimer=0,nextGoldenFishScore=1000,goldenFish=[],clusterShotTimer=0;
 let joystickActive=false;
 let joystickVector={x:0,y:0};
 let keyboardVector={x:0,y:0};
@@ -358,13 +359,19 @@ function fireTorpedo(){
  const dir=player.direction;
  const x=dir===1?player.x+player.width:player.x-20;
  const centerY=player.y+player.height/2-3;
- const shots=twinTorpedoBoostApplied?[-7,7]:[0];
- for(const offset of shots){
-  torpedoes.push({
-   x,y:centerY+offset,
-   vx:CFG.torpedoSpeed*dir,
-   width:20,height:6,life:3,direction:dir
-  });
+ if(clusterShotTimer>0){
+  // پخش خوشه‌ای در نوار عمودی برابر با یک‌سوم ارتفاع صفحه
+  const spread=Math.min(H/3,Math.max(90,H*.33));
+  const count=9;
+  for(let i=0;i<count;i++){
+   const offset=(i/(count-1)-.5)*spread;
+   torpedoes.push({x,y:centerY+offset,vx:CFG.torpedoSpeed*dir,vy:0,width:20,height:6,life:3,direction:dir});
+  }
+ }else{
+  const shots=twinTorpedoBoostApplied?[-7,7]:[0];
+  for(const offset of shots){
+   torpedoes.push({x,y:centerY+offset,vx:CFG.torpedoSpeed*dir,vy:0,width:20,height:6,life:3,direction:dir});
+  }
  }
  shootSound();
 }
@@ -538,6 +545,27 @@ function drawPlayer(){
  ctx.restore();
 }
 
+function drawGoldenFish(f){
+ ctx.save();ctx.translate(f.x,f.y);ctx.scale(f.direction===-1?-1:1,1);
+ const bob=Math.sin(elapsed*5+f.phase)*2;
+ ctx.translate(0,bob);ctx.shadowColor='#ffe34d';ctx.shadowBlur=22;
+ const gold=ctx.createLinearGradient(0,-f.height/2,0,f.height/2);
+ gold.addColorStop(0,'#fff8a6');gold.addColorStop(.42,'#ffd21f');gold.addColorStop(1,'#d88700');
+ ctx.fillStyle=gold;ctx.beginPath();ctx.ellipse(0,0,f.width*.34,f.height*.42,0,0,Math.PI*2);ctx.fill();
+ ctx.beginPath();ctx.moveTo(-f.width*.27,0);ctx.lineTo(-f.width*.52,-f.height*.42);ctx.lineTo(-f.width*.5,f.height*.42);ctx.closePath();ctx.fill();
+ ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(f.width*.19,-f.height*.1,Math.max(2,f.height*.09),0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#392500';ctx.beginPath();ctx.arc(f.width*.21,-f.height*.1,Math.max(1,f.height*.045),0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='rgba(255,255,190,.9)';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(0,0,f.width*.19,-.9,.9);ctx.stroke();
+ ctx.restore();
+}
+
+function spawnGoldenFish(){
+ const baseSpeed=(52+Math.random()*24+Math.min(score/45,28))*(boostApplied?1.10:1)*(enemySpeedBoostApplied?1.5:1)*(enemySpeed12000Applied?1.10:1);
+ const width=42,height=25;
+ goldenFish.push({x:W+width+12,y:seaLine+35+Math.random()*Math.max(25,floorLine-seaLine-95),width,height,direction:-1,speed:baseSpeed*2,phase:Math.random()*Math.PI*2});
+ tone(880,1450,.32,'sine',.10);
+}
+
 function drawMine(m){
  ctx.save();
  const pulse=1+Math.sin(elapsed*5+m.phase)*.045;
@@ -586,16 +614,30 @@ function drawEnemy(e){
 
 // ---------- محیط ----------
 
+function getDaylight(){return (Math.sin(elapsed*.035-Math.PI/2)+1)/2;}
+
 function drawBackground(){
+ const daylight=getDaylight();
  const g=ctx.createLinearGradient(0,seaLine,0,H);
- g.addColorStop(0,'#087fc2');
- g.addColorStop(.38,'#07528f');
- g.addColorStop(1,'#031b4c');
+ g.addColorStop(0,daylight>.45?'#087fc2':'#06345f');
+ g.addColorStop(.38,daylight>.45?'#07528f':'#06284d');
+ g.addColorStop(1,'#03102e');
 
  const sky=ctx.createLinearGradient(0,0,0,seaLine);
- sky.addColorStop(0,'#4e9fe8');sky.addColorStop(1,'#b4e8f3');
+ sky.addColorStop(0,daylight>.45?'#4e9fe8':'#050b2b');
+ sky.addColorStop(1,daylight>.45?'#b4e8f3':'#18345f');
  rect(0,0,W,H,'#031b4c');
  ctx.fillStyle=sky;ctx.fillRect(0,0,W,seaLine);
+ if(daylight<=.48){
+  ctx.save();ctx.globalAlpha=(.48-daylight)/.48;
+  ctx.fillStyle='#fff4c2';ctx.shadowColor='#fff4c2';ctx.shadowBlur=18;
+  ctx.beginPath();ctx.arc(W*.82,seaLine*.28,Math.max(9,Math.min(17,W*.025)),0,Math.PI*2);ctx.fill();
+  ctx.shadowBlur=0;ctx.fillStyle='#ffffff';
+  for(let i=0;i<34;i++){const sx=(i*97+31)%Math.max(1,W),sy=(i*37+13)%(Math.max(1,seaLine-12));ctx.globalAlpha=((.48-daylight)/.48)*(.35+(i%4)*.15);ctx.fillRect(sx,sy,1.5,1.5);}
+  ctx.restore();
+ }else{
+  ctx.save();ctx.globalAlpha=(daylight-.48)/.52;ctx.fillStyle='#fff3a1';ctx.shadowColor='#fff3a1';ctx.shadowBlur=20;ctx.beginPath();ctx.arc(W*.82,seaLine*.27,Math.max(10,Math.min(20,W*.03)),0,Math.PI*2);ctx.fill();ctx.restore();
+ }
  rect(0,seaLine,W,H-seaLine,g);
 
  ctx.fillStyle='rgba(110,225,255,.28)';
@@ -681,6 +723,7 @@ function draw(){
  drawBackground();
  divers.forEach(d=>drawDiver(d));
  enemies.forEach(drawEnemy);
+ goldenFish.forEach(drawGoldenFish);
  mines.forEach(drawMine);
  drawPlayer();
  torpedoes.forEach(drawTorpedo);
@@ -688,6 +731,10 @@ function draw(){
  drawParticles();
  ctx.restore();
  drawRewardHeart();
+ if(clusterShotTimer>0){
+  ctx.save();ctx.fillStyle='#ffe66b';ctx.font='bold 15px Tahoma';ctx.textAlign='center';ctx.shadowColor='#7b4a00';ctx.shadowBlur=5;
+  ctx.fillText('GOLD POWER '+clusterShotTimer.toFixed(1)+'s',W/2,Math.max(28,seaLine-12));ctx.restore();
+ }
 }
 
 // ---------- اکسیژن ----------
@@ -805,6 +852,8 @@ function checkDifficulty(){
 function update(dt){
  elapsed+=dt;
  if(heartRewardTimer>0)heartRewardTimer=Math.max(0,heartRewardTimer-dt);
+ if(clusterShotTimer>0)clusterShotTimer=Math.max(0,clusterShotTimer-dt);
+ while(score>=nextGoldenFishScore){spawnGoldenFish();nextGoldenFishScore+=1000;}
 
  if(messageTimer>0){
   messageTimer-=dt;
@@ -913,6 +962,18 @@ function update(dt){
   if(t.x>W+30||t.x<-30||t.life<=0)torpedoes.splice(i,1);
  }
 
+
+ // ماهی طلایی: با گرفتن آن، شلیک خوشه‌ای برای ۱۰ ثانیه فعال می‌شود
+ for(let i=goldenFish.length-1;i>=0;i--){
+  const f=goldenFish[i];f.x+=f.speed*f.direction*dt;
+  f.y+=Math.sin(elapsed*4+f.phase)*9*dt;
+  if(respawnTimer<=0&&overlap({x:f.x-f.width/2,y:f.y-f.height/2,width:f.width,height:f.height},player)){
+   goldenFish.splice(i,1);clusterShotTimer=10;
+   createExplosion(f.x,f.y,'#fff6a0','#ffbd00',48);saveSound();
+   continue;
+  }
+  if(f.x+f.width<-20)goldenFish.splice(i,1);
+ }
 
  // مین‌های دریایی: سقوط شتاب‌دار در آب و انفجار در کف یا هنگام برخورد
  for(let i=mines.length-1;i>=0;i--){
@@ -1071,6 +1132,7 @@ function resetGame(){
  twinTorpedoBoostApplied=false;
  nextLifeBonusScore=10000;
  heartRewardTimer=0;
+ nextGoldenFishScore=1000;goldenFish=[];clusterShotTimer=0;goldenFishTimer=0;
 
  CFG.acceleration=820;
  CFG.maxSpeed=225;
@@ -1080,12 +1142,14 @@ function resetGame(){
  enemyDirection=-1;
 
  enemies=[];torpedoes=[];enemyShots=[];
- divers=[];particles=[];mines=[];passedShipsForMine=0;
+ divers=[];particles=[];mines=[];goldenFish=[];clusterShotTimer=0;nextGoldenFishScore=1000;passedShipsForMine=0;
 
  player.x=65;
  player.y=seaLine+H*.25;
  player.vx=0;player.vy=0;
  player.direction=1;
+ // اولین ماهی طلایی از شروع هر دست بازی ظاهر می‌شود؛ بعدی‌ها در هر ۱۰۰۰ امتیاز
+ spawnGoldenFish();
 
  invulnerable=0;respawnTimer=0;screenShake=0;
  keyboardVector={x:0,y:0};
